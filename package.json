@@ -1,0 +1,1 @@
+{"description":"Tiny CORS proxy for ADS-B planes + Open-Meteo weather for the Small Porterville viewer","engines":{"node":">=18"},"main":"server.js","name":"small-porterville-planes-proxy","scripts":{"start":"node server.js"},"version":"1.0.0"}

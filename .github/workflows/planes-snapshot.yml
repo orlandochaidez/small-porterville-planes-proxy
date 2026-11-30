@@ -1,0 +1,35 @@
+name: planes-snapshot
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch planes and weather
+        run: |
+          set -e
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          CODE=$(curl -s -m 25 -A "$UA" -o planes.tmp -w "%{http_code}" "https://api.adsb.lol/v2/point/36.0653/-119.0168/50" || true)
+          if [ "$CODE" != "200" ]; then
+            CODE=$(curl -s -m 25 -A "$UA" -o planes.tmp -w "%{http_code}" "https://opendata.adsb.fi/api/v2/lat/36.0653/lon/-119.0168/dist/50" || true)
+          fi
+          if [ "$CODE" = "200" ] && grep -q '"ac"' planes.tmp; then
+            python3 -c "import json,datetime; d=json.load(open('planes.tmp')); d['fetched_at']=datetime.datetime.now(datetime.timezone.utc).isoformat(); d['source']='adsb'; json.dump(d, open('planes.json','w'))"
+          else
+            echo "planes fetch failed, http=$CODE, keeping previous planes.json if any"
+          fi
+          curl -s -m 25 -A "$UA" "https://api.open-meteo.com/v1/forecast?latitude=36.0653&longitude=-119.0168&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,is_day&daily=sunrise,sunset&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles&forecast_days=1" -o weather.json
+      - name: Commit if changed
+        run: |
+          git config user.name "planes-snapshot-bot"
+          git config user.email "planes-snapshot-bot@users.noreply.github.com"
+          git add planes.json weather.json
+          git diff --cached --quiet || (git commit -m "planes snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)" && git push)
